@@ -1,0 +1,59 @@
+server:
+  port: 8080
+
+spring:
+  config:
+    import:
+      - "optional:nacos:cinema-common.yaml?group=DEFAULT_GROUP&refreshEnabled=true"
+  application:
+    name: cinema-gateway
+  data:
+    redis:
+      host: ${REDIS_HOST:127.0.0.1}
+      port: ${REDIS_PORT:6379}
+      timeout: 2s
+  cloud:
+    nacos:
+      config:
+        server-addr: ${NACOS_ADDR:127.0.0.1:8848}
+      discovery:
+        server-addr: ${NACOS_ADDR:127.0.0.1:8848}
+        enabled: ${NACOS_ENABLED:false}
+    gateway:
+      routes:
+        - id: auth
+          uri: ${AUTH_SERVICE_URI:lb://cinema-auth}
+          predicates:
+            - Path=/api/auth/**
+        - id: movie
+          uri: ${MOVIE_SERVICE_URI:lb://cinema-movie}
+          predicates:
+            - Path=/api/movies/**,/api/screenings/**,/api/admin/movies/**,/api/admin/halls/**,/api/admin/screenings/**
+        - id: order
+          uri: ${ORDER_SERVICE_URI:lb://cinema-order}
+          predicates:
+            - Path=/api/orders/**,/api/payments/**,/api/seat-maps/**,/api/admin/orders/**,/api/admin/refunds/**
+        - id: notification
+          uri: ${NOTIFICATION_SERVICE_URI:lb://cinema-notification}
+          predicates:
+            - Path=/api/notifications/**
+      httpclient:
+        connect-timeout: 2000
+        response-timeout: 5s
+
+app:
+  jwt:
+    secret: ${JWT_SECRET:cinema-demo-jwt-secret-change-in-prod-0123456789}
+    issuer: cinema-auth
+
+management:
+  health:
+    nacos-config:
+      enabled: ${NACOS_ENABLED:false}
+  endpoints:
+    web:
+      exposure:
+        include: health,info,gateway
+  endpoint:
+    health:
+      show-details: always

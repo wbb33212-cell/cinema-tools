@@ -1,0 +1,9 @@
+app:
+  rate-limit:
+    enabled: true
+    rate: 20
+    capacity: 40
+    ttl-seconds: 60
+cinema:
+  shared:
+    config-source: nacos

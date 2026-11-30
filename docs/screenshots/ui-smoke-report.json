@@ -1,0 +1,94 @@
+{
+  "base": "http://127.0.0.1:5173",
+  "checkedAt": "2026-11-10T06:46:26.834Z",
+  "checks": [
+    {
+      "ok": true,
+      "label": "登录页渲染",
+      "detail": ""
+    },
+    {
+      "ok": true,
+      "label": "影片列表加载（>=3 部）",
+      "detail": "cards=3"
+    },
+    {
+      "ok": true,
+      "label": "海报图片加载",
+      "detail": ""
+    },
+    {
+      "ok": true,
+      "label": "场次列表加载",
+      "detail": "screenings=3"
+    },
+    {
+      "ok": true,
+      "label": "座位图加载（>=2 个可选座）",
+      "detail": "total=80 free=77"
+    },
+    {
+      "ok": true,
+      "label": "选择 2 个座位",
+      "detail": "selected=2"
+    },
+    {
+      "ok": true,
+      "label": "支付弹窗展示签名支付信息",
+      "detail": ""
+    },
+    {
+      "ok": true,
+      "label": "支付后订单为已支付",
+      "detail": "已支付"
+    },
+    {
+      "ok": true,
+      "label": "支付通知送达",
+      "detail": "notices=1"
+    },
+    {
+      "ok": true,
+      "label": "管理员入口可见",
+      "detail": ""
+    },
+    {
+      "ok": true,
+      "label": "管理后台 5 个 Tab",
+      "detail": ""
+    },
+    {
+      "ok": true,
+      "label": "影厅列表加载",
+      "detail": "halls=3"
+    },
+    {
+      "ok": true,
+      "label": "场次列表加载",
+      "detail": "screenings=8"
+    },
+    {
+      "ok": true,
+      "label": "订单管理存在可核销订单",
+      "detail": ""
+    },
+    {
+      "ok": true,
+      "label": "退款列表加载（有数据或空态）",
+      "detail": "refunds=0"
+    },
+    {
+      "ok": true,
+      "label": "新增影片成功并出现在列表",
+      "detail": ""
+    },
+    {
+      "ok": true,
+      "label": "普通用户访问 /admin 被重定向",
+      "detail": "http://127.0.0.1:5173/movies"
+    }
+  ],
+  "consoleErrors": [],
+  "failedRequests": [],
+  "httpErrors": []
+}

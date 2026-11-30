@@ -1,0 +1,47 @@
+server:
+  port: 8081
+
+spring:
+  config:
+    import:
+      - "optional:nacos:cinema-common.yaml?group=DEFAULT_GROUP&refreshEnabled=true"
+  application:
+    name: cinema-auth
+  datasource:
+    url: jdbc:mysql://127.0.0.1:3306/cinema_auth?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
+    username: root
+    password: 123456
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      maximum-pool-size: 10
+      minimum-idle: 2
+  cloud:
+    nacos:
+      config:
+        server-addr: ${NACOS_ADDR:127.0.0.1:8848}
+      discovery:
+        server-addr: ${NACOS_ADDR:127.0.0.1:8848}
+        enabled: ${NACOS_ENABLED:false}
+
+app:
+  jwt:
+    secret: ${JWT_SECRET:cinema-demo-jwt-secret-change-in-prod-0123456789}
+    issuer: cinema-auth
+    ttl: 2h
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+  global-config:
+    banner: false
+    db-config:
+      id-type: auto
+
+management:
+  health:
+    nacos-config:
+      enabled: ${NACOS_ENABLED:false}
+  endpoints:
+    web:
+      exposure:
+        include: health,info

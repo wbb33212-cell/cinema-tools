@@ -1,0 +1,262 @@
+name: cinema
+
+services:
+  mysql:
+    build:
+      context: ./docker/mysql
+      dockerfile: Dockerfile
+    image: cinema/mysql:8.0
+    container_name: cinema-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: "123456"
+      TZ: Asia/Shanghai
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+    ports:
+      - "3307:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./sql:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+      start_period: 30s
+    restart: unless-stopped
+
+  redis:
+    image: redis:7.0.11
+    container_name: cinema-redis
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "6380:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  rabbitmq:
+    image: rabbitmq:3.13-management
+    container_name: cinema-rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: guest
+      TZ: Asia/Shanghai
+    ports:
+      - "5673:5672"
+      - "15673:15672"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 20
+      start_period: 30s
+    restart: unless-stopped
+
+  nacos:
+    image: nacos/nacos-server:v2.3.2
+    container_name: cinema-nacos
+    environment:
+      MODE: standalone
+      PREFER_HOST_MODE: hostname
+      NACOS_AUTH_ENABLE: "false"
+      JVM_XMS: 256m
+      JVM_XMX: 512m
+      JVM_XMN: 128m
+      TZ: Asia/Shanghai
+    ports:
+      - "8849:8848"
+      - "9850:9848"
+    volumes:
+      - nacos-data:/home/nacos/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8848/nacos/v1/console/health/readiness || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 40s
+    restart: unless-stopped
+
+  nacos-config:
+    image: curlimages/curl:8.10.0
+    container_name: cinema-nacos-config
+    depends_on:
+      nacos:
+        condition: service_healthy
+    volumes:
+      - ./docker/nacos/cinema-common.yaml:/config/cinema-common.yaml:ro
+    command:
+      - sh
+      - -c
+      - >-
+        curl -fsS -X POST 'http://nacos:8848/nacos/v1/cs/configs'
+        --data-urlencode 'dataId=cinema-common.yaml'
+        --data-urlencode 'group=DEFAULT_GROUP'
+        --data-urlencode 'type=yaml'
+        --data-urlencode 'content@/config/cinema-common.yaml'
+        && echo 'nacos config published'
+    restart: "no"
+
+  auth:
+    build:
+      context: .
+      dockerfile: Dockerfile.service
+      args:
+        JAR_FILE: cinema-auth/target/cinema-auth-1.0.0.jar
+    image: cinema/auth:1.0.0
+    container_name: cinema-auth
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/cinema_auth?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: "123456"
+      NACOS_ADDR: nacos:8848
+      NACOS_ENABLED: "true"
+      JWT_SECRET: cinema-demo-jwt-secret-change-in-prod-0123456789
+    ports:
+      - "8081:8081"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      nacos-config:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  movie:
+    build:
+      context: .
+      dockerfile: Dockerfile.service
+      args:
+        JAR_FILE: cinema-movie/target/cinema-movie-1.0.0.jar
+    image: cinema/movie:1.0.0
+    container_name: cinema-movie
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/cinema_movie?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: "123456"
+      NACOS_ADDR: nacos:8848
+      NACOS_ENABLED: "true"
+    ports:
+      - "8082:8082"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      nacos-config:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  order:
+    build:
+      context: .
+      dockerfile: Dockerfile.service
+      args:
+        JAR_FILE: cinema-order/target/cinema-order-1.0.0.jar
+    image: cinema/order:1.0.0
+    container_name: cinema-order
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/cinema_order?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: "123456"
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      RABBIT_HOST: rabbitmq
+      RABBIT_PORT: "5672"
+      RABBIT_USER: guest
+      RABBIT_PASSWORD: guest
+      MOVIE_SERVICE_URL: ""
+      NACOS_ADDR: nacos:8848
+      NACOS_ENABLED: "true"
+      MOCK_PAY_SECRET: cinema-mock-pay-secret-0123456789abcdef
+    ports:
+      - "8083:8083"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      nacos-config:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  notification:
+    build:
+      context: .
+      dockerfile: Dockerfile.service
+      args:
+        JAR_FILE: cinema-notification/target/cinema-notification-1.0.0.jar
+    image: cinema/notification:1.0.0
+    container_name: cinema-notification
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/cinema_notification?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: "123456"
+      RABBIT_HOST: rabbitmq
+      RABBIT_PORT: "5672"
+      RABBIT_USER: guest
+      RABBIT_PASSWORD: guest
+      NACOS_ADDR: nacos:8848
+      NACOS_ENABLED: "true"
+    ports:
+      - "8084:8084"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      nacos-config:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  gateway:
+    build:
+      context: .
+      dockerfile: Dockerfile.service
+      args:
+        JAR_FILE: cinema-gateway/target/cinema-gateway-1.0.0.jar
+    image: cinema/gateway:1.0.0
+    container_name: cinema-gateway
+    environment:
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      NACOS_ADDR: nacos:8848
+      NACOS_ENABLED: "true"
+      JWT_SECRET: cinema-demo-jwt-secret-change-in-prod-0123456789
+      AUTH_SERVICE_URI: lb://cinema-auth
+      MOVIE_SERVICE_URI: lb://cinema-movie
+      ORDER_SERVICE_URI: lb://cinema-order
+      NOTIFICATION_SERVICE_URI: lb://cinema-notification
+    ports:
+      - "8080:8080"
+    depends_on:
+      redis:
+        condition: service_healthy
+      nacos-config:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ./cinema-web
+      dockerfile: Dockerfile
+    image: cinema/web:1.0.0
+    container_name: cinema-web
+    ports:
+      - "5173:80"
+    depends_on:
+      - gateway
+    restart: unless-stopped
+
+volumes:
+  mysql-data:
+  redis-data:
+  rabbitmq-data:
+  nacos-data:

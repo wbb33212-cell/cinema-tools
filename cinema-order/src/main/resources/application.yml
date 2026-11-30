@@ -1,0 +1,76 @@
+server:
+  port: 8083
+
+spring:
+  config:
+    import:
+      - "optional:nacos:cinema-common.yaml?group=DEFAULT_GROUP&refreshEnabled=true"
+  application:
+    name: cinema-order
+  datasource:
+    url: jdbc:mysql://127.0.0.1:3306/cinema_order?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
+    username: root
+    password: 123456
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      maximum-pool-size: 30
+      minimum-idle: 5
+  data:
+    redis:
+      host: ${REDIS_HOST:127.0.0.1}
+      port: ${REDIS_PORT:6379}
+      timeout: 2s
+      lettuce:
+        pool:
+          max-active: 20
+          max-idle: 10
+  rabbitmq:
+    host: ${RABBIT_HOST:127.0.0.1}
+    port: ${RABBIT_PORT:5672}
+    username: ${RABBIT_USER:guest}
+    password: ${RABBIT_PASSWORD:guest}
+  cloud:
+    nacos:
+      config:
+        server-addr: ${NACOS_ADDR:127.0.0.1:8848}
+      discovery:
+        server-addr: ${NACOS_ADDR:127.0.0.1:8848}
+        enabled: ${NACOS_ENABLED:false}
+    openfeign:
+      client:
+        config:
+          default:
+            connect-timeout: 2000
+            read-timeout: 3000
+
+cinema:
+  movie:
+    url: ${MOVIE_SERVICE_URL:}
+
+app:
+  order:
+    expire-minutes: 10
+    seat-lock-ttl-minutes: 11
+    max-seats-per-order: 6
+  payment:
+    mock-secret: ${MOCK_PAY_SECRET:cinema-mock-pay-secret-0123456789abcdef}
+    callback-window-seconds: 600
+  outbox:
+    exchange: cinema.events
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+  global-config:
+    banner: false
+    db-config:
+      id-type: auto
+
+management:
+  health:
+    nacos-config:
+      enabled: ${NACOS_ENABLED:false}
+  endpoints:
+    web:
+      exposure:
+        include: health,info

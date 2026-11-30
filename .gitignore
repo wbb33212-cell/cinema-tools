@@ -1,0 +1,14 @@
+target/
+node_modules/
+dist/
+*.log
+.idea/
+.vscode/
+*.iml
+.DS_Store
+
+# 本地工具与运行时（体积大，不入库）
+tools/
+logs/
+nacos-server-*.zip
+.env
