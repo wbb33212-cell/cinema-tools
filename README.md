@@ -6,10 +6,27 @@
 
 > 这是求职作品集项目，按单机演示规模设计，不是生产系统。刻意的范围取舍见 [docs/adr/](docs/adr/README.md)。
 
+**在线演示**：<http://47.96.12.137>（阿里云 2 核 4 GB ECS，单机 Docker Compose，演示期至 2027-01，随时可能下线）
+
+- 部署拓扑：`docker-compose.server.yml`，共 9 个容器；不含 Nacos、Caddy，web（Nginx）直接发布 80 端口，`/api` 反向代理到 gateway。
+- 账号：可自行注册；管理端账号需按 [第 5 节](#5-管理员账号) 改数据库角色后重新登录。
+- 当前为 IP + HTTP 明文访问，未配置域名与 HTTPS（见 [工程取舍](#工程取舍trade-offs)）。
+
+## 项目描述
+
+影院选座购票系统：5 个 Spring Boot 微服务 + Vue 3 前端，覆盖选座、下单、模拟支付、订单核销、退款补偿与站内通知的完整链路，已在 2 核 4 GB 云服务器上以 Docker Compose 单机运行。
+
+- **技术栈**：Spring Boot、Spring Cloud Alibaba、MySQL、Redis、RabbitMQ、Nacos、Vue 3、Docker Compose。
+- **座位并发**：MySQL 唯一索引兜底 + Redis Lua 预锁，100 线程抢同一座位仅 1 单成功。
+- **订单支付**：6 状态条件更新，非法转移返回 409；Outbox + RabbitMQ 自动退款补偿。
+- **全栈交付**：JWT/RBAC 与限流降级；Vue 3 前端联调；Docker Compose 部署，Playwright 17 项断言。
+
 ## 目录
 
+- [项目描述](#项目描述)
 - [1. 架构与模块](#1-架构与模块)
 - [2. 技术栈](#2-技术栈)
+- [工程取舍（Trade-offs）](#工程取舍trade-offs)
 - [3. 前置条件](#3-前置条件)
 - [4. 从零启动](#4-从零启动)
 - [5. 管理员账号](#5-管理员账号)
@@ -59,6 +76,22 @@ Nacos 8848（可选）：服务注册发现 + 共享配置 cinema-common.yaml
 - **最终一致**：订单本地事务写 `outbox_event`，每 3 秒中继到 RabbitMQ；通知端以 `uk_event_user(event_id,user_id)` 去重，失败消息进入死信队列。
 - **补偿**：关单后支付的订单自动进入 `REFUNDING`，退款补偿任务每 10 秒重试直至 `REFUNDED` 并释放座位。
 
+## 工程取舍（Trade-offs）
+
+每一行都是「选了 A，放弃了 B」，理由落在可验证的机制上；架构级决策另有 ADR 记录。
+
+| 主题 | 选择 | 放弃 / 代价 | 理由 |
+|---|---|---|---|
+| 服务拆分 | 按业务边界拆 5 个服务 + 1 个公共模块，每服务独立库 | 跨服务查询要调接口或冗余字段，运维成本高于单体 | 目标是把分布式场景（并发、幂等、最终一致）做成可验证的闭环（[ADR-0004](docs/adr/0004-database-per-service.md)） |
+| 分布式事务 | 本地事务 + Outbox（3 秒中继）+ 补偿任务 | 只保证最终一致，存在秒级延迟；需处理重复投递 | 不引入 Seata 类中间件，2C4G 单机扛不住额外组件（[ADR-0002](docs/adr/0002-no-seata-outbox-compensation.md)） |
+| 座位锁 | `seat_occupancy.uk_screening_seat` 唯一索引为事实来源，Redis Lua 仅做 11 分钟预锁 | Redis 与数据库之间需要兜底与对账逻辑 | Redis 停机时下单自动落回数据库唯一索引，不超卖优先于性能（[ADR-0001](docs/adr/0001-seat-locking-db-unique-index.md)） |
+| 支付 | 模拟渠道：HMAC-SHA256 签名 + 600 秒时间窗 + `uk_out_trade_no` 幂等 | 不接真实支付，不处理渠道对账与异步退款通知 | 演示重点在回调幂等与状态机，而非渠道接入（[ADR-0003](docs/adr/0003-mock-payment.md)） |
+| 订单一致性 | 全部状态转移走 `WHERE status=...` 条件更新 | 非法转移直接 409，不做自动纠正 | 让并发与重放问题在数据库层暴露，而不是靠应用层 if 判断掩盖 |
+| 部署 | 单机 Docker Compose（公网用 `docker-compose.server.yml`） | 无 K8s、无多实例、无滚动发布；镜像由宿主机 Maven 构建 | 2 核 4 GB 预算内跑完整链路，容器内存限额 + 2 GB swap（[ADR-0007](docs/adr/0007-docker-compose-deployment.md)） |
+| 服务发现 | 公网部署关闭 Nacos（`NACOS_ENABLED=false`），改静态地址 | 扩缩容需改配置重启；失去配置中心 | 每省一个 JVM 约 300 MB 内存，2C4G 上 Nacos 的收益小于成本 |
+| 入口与证书 | Nginx 直接发布 80 端口，IP 访问，不部署 Caddy | 无域名、无 HTTPS，浏览器会提示不安全 | 无域名场景下 Caddy 无法签发证书；演示不做账号体系以外的敏感数据 |
+| 观测与测试 | 健康检查 + 结构化日志 + 脚本化验证（并发、E2E、UI 冒烟） | 无 Prometheus/Grafana/链路追踪，无 CI/CD | 单实例演示，脚本产出的数字可直接写进测试记录（[docs/测试记录.md](docs/测试记录.md)） |
+
 ## 2. 技术栈
 
 | 类别 | 选型 |
@@ -73,6 +106,7 @@ Nacos 8848（可选）：服务注册发现 + 共享配置 cinema-common.yaml
 | 注册/配置 | Nacos 2.3.2（可选；`tools/nacos` 已内置） |
 | 前端 | Vue 3.5、Vite 5.4、Element Plus 2.9、vue-router 4、axios 1.7 |
 | 测试 | Python 3 标准库脚本、playwright-core + 系统 Edge |
+| 部署 | Docker Compose、Nginx、Ubuntu 26.04（阿里云 ECS 2C4G，5 Mbps 按流量） |
 
 ## 3. 前置条件
 
@@ -230,6 +264,9 @@ npm run dev
 浏览器打开 <http://127.0.0.1:5173>。Vite 已把 `/api` 代理到 `http://127.0.0.1:8080`，无需额外跨域配置。
 
 ### 4.6 Docker Compose 模式（可选）
+
+本地开发用默认 `docker-compose.yml`；公网单机演示用 `docker-compose.server.yml`（无 Nacos/Caddy，
+web 发布 80 端口），完整步骤与两种部署方案对比见 [公网演示部署](docs/公网演示部署.md)。
 
 前置：Docker Desktop 已启动；宿主机保留 JDK 17 + Maven 用于构建 jar（镜像内不执行 Maven）。
 该模式已在本机实测通过（见 [测试记录](docs/测试记录.md)），定位仍是单机演示，不包含 Kubernetes / 多实例。
@@ -428,9 +465,12 @@ node scripts\ui-smoke.mjs
 
 - 各服务单实例运行，未做集群与压测容量结论；并发测试只证明同座不超卖。
 - 限流按用户/IP 的 Redis 令牌桶，Redis 不可用时 fail-open；参数不支持热刷新。
-- 原生模式前端为 Vite 开发服务器，Docker 模式为 Nginx 托管的构建产物；均未配置 HTTPS。
+- 原生模式前端为 Vite 开发服务器，Docker 模式为 Nginx 托管的构建产物。
+- 公网演示实例为 IP + HTTP 明文（未配域名与 HTTPS）；2C4G 上通过 `docker-compose.server.yml`
+  给每个容器设 `mem_limit` 并启用 2 GB swap，属于演示配置，不是容量结论。
 - Docker 模式为单机 Compose，无 Kubernetes、多实例与滚动发布；镜像由宿主机 Maven 构建 jar。
 - 未配置 CI/CD，测试均为本机脚本执行。
+- 在线演示为临时实例（到期 2027-01），可能随时下线；本机按第 4 节可完整复现。
 
 更多文档：
 

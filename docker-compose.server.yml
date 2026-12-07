@@ -1,0 +1,202 @@
+name: cinema-server
+
+# 单机公网部署（2 核 4G 无域名版）：
+# - 去掉 Nacos，服务间用静态地址（项目已支持 NACOS_ENABLED=false）
+# - 去掉 Caddy，web（Nginx）直接发布 80 端口，/api 反代 gateway
+# - 所有容器加 mem_limit，配合 2G swap 在 4G 机器上稳定运行
+# 用法：docker compose --env-file .env.production -f docker-compose.server.yml up -d --build
+
+services:
+  mysql:
+    build:
+      context: ./docker/mysql
+      dockerfile: Dockerfile
+    image: cinema/mysql:8.0
+    container_name: cinema-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: ${CINEMA_DB_PASSWORD:?Set CINEMA_DB_PASSWORD}
+      TZ: Asia/Shanghai
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --innodb-buffer-pool-size=128M
+      - --performance-schema=OFF
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./sql:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+      start_period: 30s
+    mem_limit: 640m
+    restart: unless-stopped
+
+  redis:
+    image: redis:7.0.11
+    container_name: cinema-redis
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    mem_limit: 128m
+    restart: unless-stopped
+
+  rabbitmq:
+    image: rabbitmq:3.13-management
+    container_name: cinema-rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: cinema
+      RABBITMQ_DEFAULT_PASS: ${CINEMA_RABBIT_PASSWORD:?Set CINEMA_RABBIT_PASSWORD}
+      TZ: Asia/Shanghai
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 20
+      start_period: 30s
+    mem_limit: 384m
+    restart: unless-stopped
+
+  auth:
+    build:
+      context: .
+      dockerfile: Dockerfile.service
+      args:
+        JAR_FILE: cinema-auth/target/cinema-auth-1.0.0.jar
+    image: cinema/auth:1.0.0
+    container_name: cinema-auth
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/cinema_auth?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: ${CINEMA_DB_PASSWORD}
+      NACOS_ENABLED: "false"
+      JWT_SECRET: ${CINEMA_JWT_SECRET:?Set CINEMA_JWT_SECRET}
+    depends_on:
+      mysql:
+        condition: service_healthy
+    mem_limit: 448m
+    restart: unless-stopped
+
+  movie:
+    build:
+      context: .
+      dockerfile: Dockerfile.service
+      args:
+        JAR_FILE: cinema-movie/target/cinema-movie-1.0.0.jar
+    image: cinema/movie:1.0.0
+    container_name: cinema-movie
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/cinema_movie?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: ${CINEMA_DB_PASSWORD}
+      NACOS_ENABLED: "false"
+    depends_on:
+      mysql:
+        condition: service_healthy
+    mem_limit: 448m
+    restart: unless-stopped
+
+  order:
+    build:
+      context: .
+      dockerfile: Dockerfile.service
+      args:
+        JAR_FILE: cinema-order/target/cinema-order-1.0.0.jar
+    image: cinema/order:1.0.0
+    container_name: cinema-order
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/cinema_order?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: ${CINEMA_DB_PASSWORD}
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      RABBIT_HOST: rabbitmq
+      RABBIT_PORT: "5672"
+      RABBIT_USER: cinema
+      RABBIT_PASSWORD: ${CINEMA_RABBIT_PASSWORD}
+      MOVIE_SERVICE_URL: http://movie:8082
+      NACOS_ENABLED: "false"
+      MOCK_PAY_SECRET: ${CINEMA_MOCK_PAY_SECRET:?Set CINEMA_MOCK_PAY_SECRET}
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    mem_limit: 576m
+    restart: unless-stopped
+
+  notification:
+    build:
+      context: .
+      dockerfile: Dockerfile.service
+      args:
+        JAR_FILE: cinema-notification/target/cinema-notification-1.0.0.jar
+    image: cinema/notification:1.0.0
+    container_name: cinema-notification
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/cinema_notification?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: ${CINEMA_DB_PASSWORD}
+      RABBIT_HOST: rabbitmq
+      RABBIT_PORT: "5672"
+      RABBIT_USER: cinema
+      RABBIT_PASSWORD: ${CINEMA_RABBIT_PASSWORD}
+      NACOS_ENABLED: "false"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    mem_limit: 448m
+    restart: unless-stopped
+
+  gateway:
+    build:
+      context: .
+      dockerfile: Dockerfile.service
+      args:
+        JAR_FILE: cinema-gateway/target/cinema-gateway-1.0.0.jar
+    image: cinema/gateway:1.0.0
+    container_name: cinema-gateway
+    environment:
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      NACOS_ENABLED: "false"
+      JWT_SECRET: ${CINEMA_JWT_SECRET}
+      AUTH_SERVICE_URI: http://auth:8081
+      MOVIE_SERVICE_URI: http://movie:8082
+      ORDER_SERVICE_URI: http://order:8083
+      NOTIFICATION_SERVICE_URI: http://notification:8084
+    depends_on:
+      redis:
+        condition: service_healthy
+    mem_limit: 448m
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ./cinema-web
+      dockerfile: Dockerfile
+    image: cinema/web:1.0.0
+    container_name: cinema-web
+    ports:
+      - "80:80"
+    depends_on:
+      - gateway
+    mem_limit: 64m
+    restart: unless-stopped
+
+volumes:
+  mysql-data:
+  redis-data:
+  rabbitmq-data:

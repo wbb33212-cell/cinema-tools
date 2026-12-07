@@ -1,0 +1,85 @@
+name: cinema-live
+
+services:
+  mysql:
+    container_name: !reset null
+    ports: !reset []
+    environment:
+      MYSQL_ROOT_PASSWORD: ${CINEMA_DB_PASSWORD:?Set CINEMA_DB_PASSWORD}
+
+  redis:
+    container_name: !reset null
+    ports: !reset []
+
+  rabbitmq:
+    container_name: !reset null
+    ports: !reset []
+    environment:
+      RABBITMQ_DEFAULT_USER: cinema
+      RABBITMQ_DEFAULT_PASS: ${CINEMA_RABBIT_PASSWORD:?Set CINEMA_RABBIT_PASSWORD}
+
+  nacos:
+    container_name: !reset null
+    ports: !reset []
+
+  nacos-config:
+    container_name: !reset null
+
+  auth:
+    container_name: !reset null
+    ports: !reset []
+    environment:
+      JWT_SECRET: ${CINEMA_JWT_SECRET:?Set CINEMA_JWT_SECRET}
+      SPRING_DATASOURCE_PASSWORD: ${CINEMA_DB_PASSWORD:?Set CINEMA_DB_PASSWORD}
+
+  movie:
+    container_name: !reset null
+    ports: !reset []
+    environment:
+      SPRING_DATASOURCE_PASSWORD: ${CINEMA_DB_PASSWORD:?Set CINEMA_DB_PASSWORD}
+
+  order:
+    container_name: !reset null
+    ports: !reset []
+    environment:
+      RABBIT_USER: cinema
+      RABBIT_PASSWORD: ${CINEMA_RABBIT_PASSWORD:?Set CINEMA_RABBIT_PASSWORD}
+      MOCK_PAY_SECRET: ${CINEMA_MOCK_PAY_SECRET:?Set CINEMA_MOCK_PAY_SECRET}
+      SPRING_DATASOURCE_PASSWORD: ${CINEMA_DB_PASSWORD:?Set CINEMA_DB_PASSWORD}
+
+  notification:
+    container_name: !reset null
+    ports: !reset []
+    environment:
+      RABBIT_USER: cinema
+      RABBIT_PASSWORD: ${CINEMA_RABBIT_PASSWORD:?Set CINEMA_RABBIT_PASSWORD}
+      SPRING_DATASOURCE_PASSWORD: ${CINEMA_DB_PASSWORD:?Set CINEMA_DB_PASSWORD}
+
+  gateway:
+    container_name: !reset null
+    ports: !reset []
+    environment:
+      JWT_SECRET: ${CINEMA_JWT_SECRET:?Set CINEMA_JWT_SECRET}
+
+  web:
+    container_name: !reset null
+    ports: !reset []
+
+  edge:
+    image: caddy:2.10-alpine
+    environment:
+      CINEMA_DOMAIN: ${CINEMA_DOMAIN:?Set CINEMA_DOMAIN}
+    ports:
+      - '80:80'
+      - '443:443'
+    volumes:
+      - ./docker/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - web
+    restart: unless-stopped
+
+volumes:
+  caddy-data:
+  caddy-config:

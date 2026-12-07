@@ -12,3 +12,4 @@ tools/
 logs/
 nacos-server-*.zip
 .env
+.env.production
