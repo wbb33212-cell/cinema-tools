@@ -61,7 +61,7 @@ onBeforeUnmount(stopPolling)
 <template>
   <header class="site-header">
     <div class="header-inner">
-      <router-link to="/movies" class="brand">
+      <router-link to="/movies" class="brand" aria-label="光影影院">
         <span class="brand-mark"><el-icon><Film /></el-icon></span>
         <span class="brand-name">光影影院</span>
         <span class="brand-sub">CINEMA</span>
@@ -287,6 +287,24 @@ onBeforeUnmount(stopPolling)
   .nav-link {
     padding: 8px 10px;
     font-size: 13px;
+  }
+}
+
+@media (max-width: 480px) {
+  .header-inner {
+    padding: 0 12px;
+    gap: 8px;
+  }
+  .brand-name,
+  .nav-link--admin {
+    display: none;
+  }
+  .nav-link {
+    padding: 8px 6px;
+    white-space: nowrap;
+  }
+  .header-actions {
+    gap: 6px;
   }
 }
 </style>

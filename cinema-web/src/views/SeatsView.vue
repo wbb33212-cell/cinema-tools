@@ -154,25 +154,30 @@ onMounted(loadSeatMap)
           <span>银 幕</span>
         </div>
 
-        <div v-if="seatMap" class="seat-grid-wrap">
-          <div v-for="row in rows" :key="row.rowNo" class="seat-row">
-            <span class="row-label">{{ row.rowNo }}</span>
-            <button
-              v-for="seat in row.seats"
-              :key="seat.seatId"
-              type="button"
-              :class="[
-                'seat',
-                seat.status.toLowerCase(),
-                { selected: selectedIds.includes(seat.seatId) }
-              ]"
-              :disabled="seat.status !== 'AVAILABLE'"
-              :title="`${seat.rowNo}排${seat.colNo}座 ¥${Number(seat.price).toFixed(2)}`"
-              @click="toggleSeat(seat)"
-            >
-              {{ seat.colNo }}
-            </button>
-            <span class="row-label">{{ row.rowNo }}</span>
+        <p v-if="seatMap" class="seat-swipe-hint">座位较多时，可左右滑动</p>
+        <div v-if="seatMap" class="seat-scroll" role="region" aria-label="座位图" tabindex="0">
+          <div class="seat-grid-wrap">
+            <div v-for="row in rows" :key="row.rowNo" class="seat-row">
+              <span class="row-label">{{ row.rowNo }}</span>
+              <button
+                v-for="seat in row.seats"
+                :key="seat.seatId"
+                type="button"
+                :class="[
+                  'seat',
+                  seat.status.toLowerCase(),
+                  { selected: selectedIds.includes(seat.seatId) }
+                ]"
+                :disabled="seat.status !== 'AVAILABLE'"
+                :aria-pressed="selectedIds.includes(seat.seatId)"
+                :aria-label="`${seat.rowNo}排${seat.colNo}座`"
+                :title="`${seat.rowNo}排${seat.colNo}座 ¥${Number(seat.price).toFixed(2)}`"
+                @click="toggleSeat(seat)"
+              >
+                {{ seat.colNo }}
+              </button>
+              <span class="row-label">{{ row.rowNo }}</span>
+            </div>
           </div>
         </div>
 
@@ -184,7 +189,7 @@ onMounted(loadSeatMap)
         </div>
       </section>
 
-      <aside class="checkout panel">
+      <aside v-if="seatMap || createdOrder" class="checkout panel" :class="{ 'checkout--pending': createdOrder }">
         <h3>订单确认</h3>
         <div class="checkout-movie">{{ seatMap?.movieTitle || '-' }}</div>
         <div class="checkout-line">
@@ -320,7 +325,7 @@ onMounted(loadSeatMap)
 .seat-stage {
   padding: 34px 26px 26px;
   min-height: 460px;
-  overflow-x: auto;
+  min-width: 0;
 }
 
 .screen {
@@ -356,10 +361,19 @@ onMounted(loadSeatMap)
   pointer-events: none;
 }
 
+.seat-swipe-hint {
+  display: none;
+}
+
+.seat-scroll {
+  overflow-x: auto;
+}
+
 .seat-grid-wrap {
-  display: inline-flex;
+  display: flex;
   flex-direction: column;
   gap: 8px;
+  width: max-content;
   min-width: 100%;
   align-items: center;
 }
@@ -572,10 +586,120 @@ onMounted(loadSeatMap)
 
 @media (max-width: 960px) {
   .seat-layout {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .checkout {
     position: static;
+  }
+}
+
+@media (max-width: 720px) {
+  .seats-page {
+    padding-bottom: calc(156px + env(safe-area-inset-bottom));
+  }
+  .screening-head {
+    align-items: flex-start;
+    gap: 12px;
+    padding: 16px;
+  }
+  .screening-meta {
+    gap: 6px 12px;
+  }
+  .head-note {
+    padding: 8px;
+  }
+  .head-note strong {
+    font-size: 15px;
+  }
+  .seat-stage {
+    padding: 22px 12px 14px;
+    min-height: auto;
+  }
+  .screen {
+    margin-bottom: 16px;
+  }
+  .seat-swipe-hint {
+    display: block;
+    margin: 0 0 8px;
+    text-align: center;
+    color: var(--text-dim);
+    font-size: 12px;
+  }
+  .seat-scroll {
+    padding: 4px 0 12px;
+    overscroll-behavior-x: contain;
+  }
+  .seat-row {
+    gap: 4px;
+  }
+  .seat {
+    width: 44px;
+    height: 44px;
+    font-size: 12px;
+  }
+  .legend {
+    flex-wrap: wrap;
+    gap: 8px 14px;
+    margin-top: 12px;
+    padding-top: 12px;
+  }
+  .checkout {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 50;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px 12px;
+    padding: 10px max(16px, env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+    border-radius: 16px 16px 0 0;
+    background: var(--panel);
+  }
+  .checkout h3,
+  .checkout-movie,
+  .checkout-line,
+  .checkout-tip,
+  .checkout--pending .checkout-seats,
+  .checkout--pending .checkout-total {
+    display: none;
+  }
+  .checkout-seats {
+    grid-column: 1 / -1;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .checkout-seats p {
+    margin: 2px 0 0;
+    overflow-wrap: anywhere;
+  }
+  .checkout-total {
+    justify-content: flex-start;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .checkout-total strong {
+    font-size: 20px;
+  }
+  .pending-box {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px 8px;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+  .pending-box p {
+    grid-column: 1 / -1;
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+  .pending-box .el-button {
+    margin: 0;
+    min-height: 44px;
   }
 }
 </style>

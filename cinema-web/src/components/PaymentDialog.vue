@@ -68,7 +68,16 @@ function close() {
 </script>
 
 <template>
-  <el-dialog v-model="visible" width="430px" :show-close="!paid" :close-on-click-modal="false" title="订单支付">
+  <el-dialog
+    v-model="visible"
+    class="cinema-payment-dialog"
+    width="min(430px, calc(100% - 24px))"
+    align-center
+    append-to-body
+    :show-close="!paid"
+    :close-on-click-modal="false"
+    title="订单支付"
+  >
     <div v-loading="loading" class="pay-body">
       <template v-if="paid">
         <div class="pay-success">
@@ -117,6 +126,12 @@ function close() {
 </template>
 
 <style scoped>
+:global(.cinema-payment-dialog.el-dialog) {
+  max-height: calc(100vh - 24px);
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+}
+
 .pay-body {
   min-height: 240px;
 }
@@ -251,5 +266,11 @@ function close() {
   margin: 0 0 22px;
   color: var(--text-dim);
   font-size: 13px;
+}
+
+@media (max-width: 720px) {
+  .fake-qr {
+    display: none;
+  }
 }
 </style>
