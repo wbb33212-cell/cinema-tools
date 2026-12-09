@@ -151,7 +151,12 @@ onMounted(loadMovies)
       <el-empty v-if="!loading && movies.length === 0" description="暂无正在热映的影片" />
     </div>
 
-    <el-drawer v-model="drawerOpen" size="560px" :title="currentMovie?.title || '场次'" class="screenings-drawer">
+    <el-drawer
+      v-model="drawerOpen"
+      size="min(560px, 100%)"
+      :title="currentMovie?.title || '场次'"
+      class="screenings-drawer"
+    >
       <div v-if="currentMovie" class="drawer-head">
         <div class="drawer-poster">
           <img v-if="posterOf(currentMovie)" :src="posterOf(currentMovie)" :alt="currentMovie.title" />
@@ -504,6 +509,55 @@ onMounted(loadMovies)
   .movie-grid {
     grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
     gap: 16px;
+  }
+  :global(.screenings-drawer.el-drawer) {
+    --el-drawer-padding-primary: 16px;
+  }
+  :global(.screenings-drawer .el-drawer__header) {
+    margin-bottom: 8px;
+  }
+  :global(.screenings-drawer .el-drawer__close-btn) {
+    min-width: 44px;
+    min-height: 44px;
+    align-items: center;
+    justify-content: center;
+  }
+  .drawer-head {
+    gap: 12px;
+    padding-bottom: 16px;
+    overflow-wrap: anywhere;
+  }
+  .drawer-poster {
+    width: 64px;
+  }
+  .screening-list {
+    padding-top: 16px;
+  }
+  .screening-item {
+    grid-template-columns: minmax(0, 1fr) auto 56px;
+    grid-template-areas:
+      'time price go'
+      'hall hall go';
+    gap: 4px 8px;
+    padding: 10px 12px;
+    text-align: left;
+  }
+  .screening-item .time {
+    grid-area: time;
+  }
+  .screening-item .hall {
+    grid-area: hall;
+    overflow-wrap: anywhere;
+  }
+  .screening-item .hall .el-icon {
+    flex-shrink: 0;
+  }
+  .screening-item .price {
+    grid-area: price;
+    white-space: nowrap;
+  }
+  .screening-item .go {
+    grid-area: go;
   }
 }
 </style>
